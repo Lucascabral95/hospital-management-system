@@ -30,15 +30,28 @@ describe("RealtimeGateway", () => {
     notifyDoctorOfAppointment: jest.fn().mockResolvedValue(null),
   };
 
+  const mockAccessTokenVerifier = {
+    verifyAccess: jest.fn(),
+  };
+
+  // Emisor del room "staff": this.server.to("staff").emit(...)
+  const mockRoomEmitter = {
+    emit: jest.fn(),
+  };
+
   // Mock del servidor WebSocket (this.server)
   const mockServer = {
     emit: jest.fn(),
+    to: jest.fn().mockReturnValue(mockRoomEmitter),
   };
 
   // Mock del socket cliente (client)
   const mockSocket = {
     emit: jest.fn(),
     id: "mock-client-id",
+    join: jest.fn(),
+    data: {} as Record<string, unknown>,
+    handshake: { auth: {} as Record<string, unknown>, headers: {} as Record<string, unknown> },
   };
 
   beforeEach(async () => {
@@ -49,7 +62,7 @@ describe("RealtimeGateway", () => {
         { provide: AppointmentsService, useValue: mockAppointmentsService },
         { provide: NotificationsService, useValue: mockNotificationsService },
         WsJwtGuard,
-        { provide: AccessTokenVerifier, useValue: { verifyAccess: jest.fn() } },
+        { provide: AccessTokenVerifier, useValue: mockAccessTokenVerifier },
       ],
     }).compile();
 
@@ -59,6 +72,10 @@ describe("RealtimeGateway", () => {
 
     // Asignamos el mock del servidor a la propiedad del gateway
     gateway.server = mockServer as unknown as Server;
+
+    // Estado limpio del socket entre tests
+    mockSocket.data = {};
+    mockSocket.handshake = { auth: {}, headers: {} };
 
     // Silenciar el logger para no ensuciar la consola
     jest.spyOn(gateway["logger"], "log").mockImplementation(() => {});
@@ -73,17 +90,44 @@ describe("RealtimeGateway", () => {
   });
 
   describe("handleConnection", () => {
-    it("should log connection", () => {
+    it("should log connection", async () => {
       const spy = jest.spyOn(gateway["logger"], "log");
-      gateway.handleConnection(mockSocket);
+      await gateway.handleConnection(mockSocket as unknown as Socket);
       expect(spy).toHaveBeenCalledWith("Client connected", mockSocket.id);
+    });
+
+    it("should not join the staff room when there is no token (anonymous public page)", async () => {
+      await gateway.handleConnection(mockSocket as unknown as Socket);
+
+      expect(mockAccessTokenVerifier.verifyAccess).not.toHaveBeenCalled();
+      expect(mockSocket.join).not.toHaveBeenCalled();
+    });
+
+    it("should join the staff room when the handshake token is valid", async () => {
+      const payload = { id: 1, full_name: "Dr. House", email: "h@x.com", role: "DOCTOR", is_active: true };
+      mockSocket.handshake.auth = { token: "valid-token" };
+      mockAccessTokenVerifier.verifyAccess.mockResolvedValue(payload);
+
+      await gateway.handleConnection(mockSocket as unknown as Socket);
+
+      expect(mockAccessTokenVerifier.verifyAccess).toHaveBeenCalledWith("valid-token");
+      expect(mockSocket.data.user).toEqual(payload);
+      expect(mockSocket.join).toHaveBeenCalledWith("staff");
+    });
+
+    it("should stay anonymous (and not throw) when the token is invalid or expired", async () => {
+      mockSocket.handshake.auth = { token: "bad-token" };
+      mockAccessTokenVerifier.verifyAccess.mockRejectedValue(new Error("Invalid or expired token"));
+
+      await expect(gateway.handleConnection(mockSocket as unknown as Socket)).resolves.toBeUndefined();
+      expect(mockSocket.join).not.toHaveBeenCalled();
     });
   });
 
   describe("handleDisconnect", () => {
     it("should log disconnection", () => {
       const spy = jest.spyOn(gateway["logger"], "log");
-      gateway.handleDisconnect(mockSocket);
+      gateway.handleDisconnect(mockSocket as unknown as Socket);
       expect(spy).toHaveBeenCalledWith("Client disconnected", mockSocket.id);
     });
   });
@@ -98,8 +142,9 @@ describe("RealtimeGateway", () => {
       const result = await gateway.create(dto);
 
       expect(service.create).toHaveBeenCalledWith(dto);
-      // Verifica que emita a todos los clientes
-      expect(mockServer.emit).toHaveBeenCalledWith("createdAppointments", created);
+      // Verifica que emita sólo al room de staff (no a sockets anónimos)
+      expect(mockServer.to).toHaveBeenCalledWith("staff");
+      expect(mockRoomEmitter.emit).toHaveBeenCalledWith("createdAppointments", created);
       expect(mockNotificationsService.notifyDoctorOfAppointment).toHaveBeenCalledWith(
         2,
         1,
@@ -143,7 +188,8 @@ describe("RealtimeGateway", () => {
 
       const result = await gateway.updateStatusInProgress(id);
 
-      expect(mockServer.emit).toHaveBeenCalledWith("updatedAppointmentStatusInProgress", id);
+      expect(mockServer.to).toHaveBeenCalledWith("staff");
+      expect(mockRoomEmitter.emit).toHaveBeenCalledWith("updatedAppointmentStatusInProgress", id);
       expect(service.updateStatusInProgress).toHaveBeenCalledWith(id);
       expect(result).toEqual(updated);
     });
@@ -157,7 +203,8 @@ describe("RealtimeGateway", () => {
 
       const result = await gateway.updateStatusCompleted(id);
 
-      expect(mockServer.emit).toHaveBeenCalledWith("updatedAppointmentStatusCompleted", id);
+      expect(mockServer.to).toHaveBeenCalledWith("staff");
+      expect(mockRoomEmitter.emit).toHaveBeenCalledWith("updatedAppointmentStatusCompleted", id);
       expect(service.updateStatusCompleted).toHaveBeenCalledWith(id);
       expect(result).toEqual(updated);
     });
@@ -171,7 +218,8 @@ describe("RealtimeGateway", () => {
 
       const result = await gateway.remove(id);
 
-      expect(mockServer.emit).toHaveBeenCalledWith("deletedAppointment", id);
+      expect(mockServer.to).toHaveBeenCalledWith("staff");
+      expect(mockRoomEmitter.emit).toHaveBeenCalledWith("deletedAppointment", id);
       expect(service.remove).toHaveBeenCalledWith(id);
       expect(result).toEqual(response);
     });
@@ -186,7 +234,8 @@ describe("RealtimeGateway", () => {
       const result = await gateway.cancel(id);
 
       expect(appointmentsService.cancel).toHaveBeenCalledWith(id);
-      expect(mockServer.emit).toHaveBeenCalledWith("cancelledAppointment", id);
+      expect(mockServer.to).toHaveBeenCalledWith("staff");
+      expect(mockRoomEmitter.emit).toHaveBeenCalledWith("cancelledAppointment", id);
       expect(result).toEqual(updated);
     });
   });
@@ -200,7 +249,8 @@ describe("RealtimeGateway", () => {
       const result = await gateway.reschedule(payload);
 
       expect(appointmentsService.reschedule).toHaveBeenCalledWith(payload.id, payload.scheduledAt);
-      expect(mockServer.emit).toHaveBeenCalledWith("rescheduledAppointment", updated);
+      expect(mockServer.to).toHaveBeenCalledWith("staff");
+      expect(mockRoomEmitter.emit).toHaveBeenCalledWith("rescheduledAppointment", updated);
       expect(result).toEqual(updated);
     });
   });

@@ -1,16 +1,36 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { CreateAppointmentSocketDto, GetAppointmentsDto } from "./dto";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "src/prisma/prisma.service";
 
 const LIVE_BOARD_WINDOW_DAYS = 30;
 const LIVE_BOARD_MAX_RESULTS = 500;
+const MAX_SCHEDULE_AHEAD_DAYS = 90;
+// Margen para no rechazar turnos "para hoy" por desfases de reloj entre cliente y servidor.
+const PAST_GRACE_MS = 15 * 60 * 1000;
 
 @Injectable()
 export class RealtimeService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(createAppointmentDto: CreateAppointmentSocketDto) {
+    // El canal es público: además del rate limit del gateway, validamos la fecha para que
+    // no se pueda ensuciar la analítica con turnos en el pasado o ridículamente lejanos.
+    if (createAppointmentDto.scheduledAt) {
+      const scheduledAt = new Date(createAppointmentDto.scheduledAt);
+      const now = Date.now();
+
+      if (Number.isNaN(scheduledAt.getTime())) {
+        throw new BadRequestException("scheduledAt must be a valid date");
+      }
+      if (scheduledAt.getTime() < now - PAST_GRACE_MS) {
+        throw new BadRequestException("scheduledAt cannot be in the past");
+      }
+      if (scheduledAt.getTime() > now + MAX_SCHEDULE_AHEAD_DAYS * 24 * 60 * 60 * 1000) {
+        throw new BadRequestException(`scheduledAt cannot be more than ${MAX_SCHEDULE_AHEAD_DAYS} days ahead`);
+      }
+    }
+
     const createdAppointment = await this.prisma.appointment.create({
       data: {
         ...createAppointmentDto,

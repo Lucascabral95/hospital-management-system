@@ -12,6 +12,7 @@ interface EnvVars {
   PAGE: number;
   LIMIT: number;
   PORT_ORIGIN_WEBSOCKET: string;
+  CORS_ORIGINS?: string;
   DATABASE_URL: string;
   DIRECT_URL?: string;
   COOKIE_DOMAIN?: string;
@@ -22,6 +23,11 @@ interface EnvVars {
   SHUTDOWN_TIMEOUT_MS: number;
   THROTTLE_TTL: number;
   THROTTLE_LIMIT: number;
+  THROTTLE_LOGIN_LIMIT: number;
+  THROTTLE_REFRESH_LIMIT: number;
+  THROTTLE_DNI_LIMIT: number;
+  WS_CREATE_LIMIT_MIN: number;
+  WS_CREATE_LIMIT_DAY: number;
   CACHE_TTL: number;
 }
 
@@ -36,6 +42,8 @@ const envsSchama = joi
     PAGE: joi.number().required(),
     LIMIT: joi.number().required(),
     PORT_ORIGIN_WEBSOCKET: joi.string().required(),
+    // Orígenes extra (además de PORT_ORIGIN_WEBSOCKET) separados por coma, ej. el dominio de Netlify en prod.
+    CORS_ORIGINS: joi.string().allow("").optional(),
     DATABASE_URL: joi
       .string()
       .uri({ scheme: ["postgresql", "postgres"] })
@@ -52,6 +60,11 @@ const envsSchama = joi
     SHUTDOWN_TIMEOUT_MS: joi.number().default(15000),
     THROTTLE_TTL: joi.number().default(60000),
     THROTTLE_LIMIT: joi.number().default(200),
+    THROTTLE_LOGIN_LIMIT: joi.number().default(10),
+    THROTTLE_REFRESH_LIMIT: joi.number().default(30),
+    THROTTLE_DNI_LIMIT: joi.number().default(20),
+    WS_CREATE_LIMIT_MIN: joi.number().default(10),
+    WS_CREATE_LIMIT_DAY: joi.number().default(50),
     CACHE_TTL: joi.number().default(30000),
   })
   .unknown(true);
@@ -73,6 +86,15 @@ const databaseUrl = buildDatabaseUrl(envVars.DATABASE_URL, {
   pgbouncer: envVars.DB_PGBOUNCER,
 });
 
+// Lista única de orígenes CORS (REST + ambos gateways WS): el origen principal más los extra de CORS_ORIGINS.
+const corsOrigins = [
+  ...new Set(
+    [envVars.PORT_ORIGIN_WEBSOCKET, ...(envVars.CORS_ORIGINS ?? "").split(",")]
+      .map((origin) => origin.trim())
+      .filter((origin) => origin.length > 0),
+  ),
+];
+
 export const envs = {
   nodeEnv: envVars.NODE_ENV,
   port: envVars.PORT,
@@ -83,11 +105,17 @@ export const envs = {
   page: envVars.PAGE,
   limit: envVars.LIMIT,
   portOriginWebsocket: envVars.PORT_ORIGIN_WEBSOCKET,
+  corsOrigins,
   databaseUrl,
   directUrl: envVars.DIRECT_URL,
   cookieDomain: envVars.COOKIE_DOMAIN || undefined,
   shutdownTimeoutMs: envVars.SHUTDOWN_TIMEOUT_MS,
   throttleTtl: envVars.THROTTLE_TTL,
   throttleLimit: envVars.THROTTLE_LIMIT,
+  throttleLoginLimit: envVars.THROTTLE_LOGIN_LIMIT,
+  throttleRefreshLimit: envVars.THROTTLE_REFRESH_LIMIT,
+  throttleDniLimit: envVars.THROTTLE_DNI_LIMIT,
+  wsCreateLimitMin: envVars.WS_CREATE_LIMIT_MIN,
+  wsCreateLimitDay: envVars.WS_CREATE_LIMIT_DAY,
   cacheTtl: envVars.CACHE_TTL,
 };

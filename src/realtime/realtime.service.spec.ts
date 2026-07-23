@@ -1,7 +1,7 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { RealtimeService } from "./realtime.service";
 import { PrismaService } from "../prisma/prisma.service";
-import { NotFoundException } from "@nestjs/common";
+import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { CreateAppointmentSocketDto } from "./dto";
 
@@ -46,6 +46,45 @@ describe("RealtimeService", () => {
         data: dto,
       });
       expect(result).toEqual(createdAppointment);
+    });
+
+    it("should create an appointment with a scheduledAt within the allowed window", async () => {
+      const scheduledAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // mañana
+      const dto: CreateAppointmentSocketDto = { patientsId: 1, doctorId: 2, scheduledAt } as any;
+      mockPrismaService.appointment.create.mockResolvedValue({ id: 1, ...dto });
+
+      await expect(service.create(dto)).resolves.toBeDefined();
+      expect(mockPrismaService.appointment.create).toHaveBeenCalled();
+    });
+
+    it("should reject a scheduledAt in the past", async () => {
+      const dto: CreateAppointmentSocketDto = {
+        patientsId: 1,
+        scheduledAt: new Date(Date.now() - 60 * 60 * 1000), // hace una hora
+      } as any;
+
+      await expect(service.create(dto)).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.appointment.create).not.toHaveBeenCalled();
+    });
+
+    it("should reject a scheduledAt more than 90 days ahead", async () => {
+      const dto: CreateAppointmentSocketDto = {
+        patientsId: 1,
+        scheduledAt: new Date(Date.now() + 120 * 24 * 60 * 60 * 1000),
+      } as any;
+
+      await expect(service.create(dto)).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.appointment.create).not.toHaveBeenCalled();
+    });
+
+    it("should reject an invalid scheduledAt", async () => {
+      const dto: CreateAppointmentSocketDto = {
+        patientsId: 1,
+        scheduledAt: new Date("not-a-date"),
+      } as any;
+
+      await expect(service.create(dto)).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.appointment.create).not.toHaveBeenCalled();
     });
   });
 

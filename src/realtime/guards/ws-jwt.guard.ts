@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { WsException } from "@nestjs/websockets";
 import { Socket } from "socket.io";
 import { AccessTokenVerifier } from "src/auth/services/access-token-verifier.service";
+import { extractWsToken } from "./ws-token";
 
 @Injectable()
 export class WsJwtGuard implements CanActivate {
@@ -9,7 +10,7 @@ export class WsJwtGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const client = context.switchToWs().getClient<Socket>();
-    const token = this.extractToken(client);
+    const token = extractWsToken(client);
 
     if (!token) {
       throw new WsException("Missing authentication token");
@@ -23,15 +24,5 @@ export class WsJwtGuard implements CanActivate {
     }
 
     return true;
-  }
-
-  private extractToken(client: Socket): string | undefined {
-    const authToken = client.handshake.auth?.token as string | undefined;
-    if (authToken) return authToken;
-
-    const header = client.handshake.headers?.authorization;
-    if (header?.startsWith("Bearer ")) return header.slice(7);
-
-    return undefined;
   }
 }
