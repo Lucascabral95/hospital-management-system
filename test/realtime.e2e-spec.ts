@@ -3,6 +3,7 @@ import { io, Socket } from "socket.io-client";
 import { createTestApp } from "./utils/create-test-app";
 import { seedDatabase, SEED_USERS } from "./utils/seed";
 import { loginAs, signExpiredAccess, signRefreshShapedToken } from "./utils/auth";
+import { RealtimeGateway } from "src/realtime/realtime.gateway";
 
 function connectSocket(url: string, opts: Parameters<typeof io>[1] = {}): Promise<Socket> {
   return new Promise((resolve, reject) => {
@@ -20,6 +21,17 @@ function waitForEvent<T = unknown>(socket: Socket, event: string, timeoutMs = 50
       resolve(payload);
     });
   });
+}
+
+async function waitForStaffMembership(gateway: RealtimeGateway, socketId: string, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    if (gateway.server.sockets.adapter.rooms.get("staff")?.has(socketId)) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+
+  throw new Error("Timed out waiting for the authenticated socket to join the staff room");
 }
 
 describe("Realtime gateway (e2e)", () => {
@@ -56,11 +68,18 @@ describe("Realtime gateway (e2e)", () => {
     await app.close();
   });
 
-  it("createAppointment is public on purpose and broadcasts createdAppointments", async () => {
-    const socket = track(await connectSocket(baseUrl));
+  it("createAppointment is public on purpose and broadcasts createdAppointments only to staff", async () => {
+    const publicSocket = track(await connectSocket(baseUrl));
+    const staffSocket = track(await connectSocket(baseUrl, { auth: { token: accessToken } }));
+    const gateway = app.get(RealtimeGateway);
+    const staffSocketId = staffSocket.id;
 
-    const eventPromise = waitForEvent<{ patientsId: number }>(socket, "createdAppointments");
-    socket.emit("createAppointment", { patientsId: 1 });
+    if (!staffSocketId) throw new Error("The authenticated socket did not receive an id");
+
+    await waitForStaffMembership(gateway, staffSocketId);
+
+    const eventPromise = waitForEvent<{ patientsId: number }>(staffSocket, "createdAppointments");
+    publicSocket.emit("createAppointment", { patientsId: 1 });
 
     const created = await eventPromise;
     expect(created).toEqual(expect.objectContaining({ patientsId: 1 }));

@@ -26,7 +26,7 @@ describe("Patients (e2e)", () => {
   });
 
   it("GET /patients/dni/:dni returns 404 for an unknown dni", async () => {
-    await request(app.getHttpServer()).get(`${API_PREFIX}/patients/dni/does-not-exist`).expect(400);
+    await request(app.getHttpServer()).get(`${API_PREFIX}/patients/dni/does-not-exist`).expect(404);
   });
 
   it("GET /patients requires authentication", async () => {

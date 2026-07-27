@@ -1,13 +1,15 @@
-version: 2
-updates:
-  - package-ecosystem: "npm"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    versioning-strategy: increase
-
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "weekly"
+# Dependabot estÃ¡ desactivado temporalmente. Se conserva la configuraciÃ³n para poder
+# restaurarla sin reconstruirla cuando se decida reactivar las actualizaciones automÃ¡ticas.
+# version: 2
+# updates:
+#   - package-ecosystem: "npm"
+#     directory: "/"
+#     schedule:
+#       interval: "weekly"
+#     open-pull-requests-limit: 5
+#     versioning-strategy: increase
+#
+#   - package-ecosystem: "github-actions"
+#     directory: "/"
+#     schedule:
+#       interval: "weekly"
