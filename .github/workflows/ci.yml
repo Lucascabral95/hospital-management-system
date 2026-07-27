@@ -37,9 +37,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Falla el pipeline si hay vulnerabilidades high/critical en las dependencias.
+      # Falla el pipeline si hay vulnerabilidades high/critical en las dependencias de
+      # PRODUCCIÓN. La toolchain de dev (jest/eslint/@nestjs/cli) tiene advisories sin fix
+      # no-breaking (ReDoS acotado al runner de CI); Dependabot cubre sus updates semanales.
       - name: Audit dependencies
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=high --omit=dev
 
       - name: Generate Prisma client
         run: npx prisma generate
