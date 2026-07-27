@@ -15,6 +15,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { Request, Response } from "express";
+import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
 import { AuthDto, AuthWithDoctorDto, CreateAuthDto, LoginDto, UpdateAuthDto } from "./dto";
 import { PaginationDto } from "src/common/dto/pagination.dto";
@@ -24,6 +25,7 @@ import { OnlyAdmin } from "./decorators/only-admin.decorator";
 import { AdminAndDoctors } from "./decorators/get-user.decorator";
 import { REFRESH_COOKIE_NAME, refreshCookieOptions, clearRefreshCookieOptions } from "./utils/refresh-cookie";
 import { RefreshMeta } from "./refresh-token.service";
+import { envs } from "src/config/envs";
 
 function requestMeta(req: Request): RefreshMeta {
   return {
@@ -47,11 +49,14 @@ export class AuthController {
     return this.authService.register(createAuthDto);
   }
 
+  // Límite estricto por IP (default 10/min): es la puerta de entrada a fuerza bruta de credenciales.
   @Post("login")
+  @Throttle({ default: { limit: envs.throttleLoginLimit, ttl: envs.throttleTtl } })
   @ApiResponse({ status: 200, type: AuthDto })
   @ApiResponse({ status: 400, description: "Bad request" })
   @ApiResponse({ status: 404, description: "User not found" })
   @ApiResponse({ status: 401, description: "Unauthorized" })
+  @ApiResponse({ status: 429, description: "Too many requests" })
   @ApiResponse({ status: 500, description: "Internal server error" })
   async login(@Body() loginDto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { message, token, user, refreshToken, refreshExpiresAt } = await this.authService.login(
@@ -66,8 +71,10 @@ export class AuthController {
 
   @Post("refresh")
   @HttpCode(200)
+  @Throttle({ default: { limit: envs.throttleRefreshLimit, ttl: envs.throttleTtl } })
   @ApiResponse({ status: 200, description: "Issues a new access token, rotating the refresh token" })
   @ApiResponse({ status: 401, description: "Missing, invalid, expired or reused refresh token" })
+  @ApiResponse({ status: 429, description: "Too many requests" })
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
     if (!rawRefreshToken) {

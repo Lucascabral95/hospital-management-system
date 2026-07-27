@@ -26,8 +26,10 @@ export function configureApp(app: INestApplication): void {
   );
 
   app.enableCors({
-    origin: [envs.portOriginWebsocket, "https://hospital-management-system-healthsync.netlify.app"],
+    origin: envs.corsOrigins,
     credentials: true,
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   });
 
   app.setGlobalPrefix("api/v1");

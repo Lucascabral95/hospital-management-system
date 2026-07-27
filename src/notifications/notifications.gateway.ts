@@ -7,7 +7,7 @@ import { envs } from "src/config/envs";
 @WebSocketGateway({
   namespace: "/notifications",
   cors: {
-    origin: [envs.portOriginWebsocket, "https://hospital-management-system-healthsync.netlify.app"],
+    origin: envs.corsOrigins,
     credentials: true,
   },
   transports: ["websocket"],

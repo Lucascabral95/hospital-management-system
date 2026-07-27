@@ -220,10 +220,10 @@ describe("PatientsService", () => {
       expect(result).toEqual(mockPatient);
     });
 
-    it("should throw BadRequestException when DNI not found", async () => {
+    it("should throw NotFoundException when DNI not found", async () => {
       mockPrismaService.patients.findUnique.mockResolvedValue(null);
 
-      await expect(service.findByDni("99999999")).rejects.toThrow(BadRequestException);
+      await expect(service.findByDni("99999999")).rejects.toThrow(NotFoundException);
       await expect(service.findByDni("99999999")).rejects.toThrow("Patient with DNI 99999999 not found");
     });
   });

@@ -1,4 +1,5 @@
 import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import { PatientsService } from "./patients.service";
 import { CreatePatientDto, PatientsDto, UpdatePatientDto } from "./dto";
 import { PaginationDto } from "src/common/dto/pagination.dto";
@@ -8,6 +9,7 @@ import { AdminAndDoctors } from "src/auth/decorators/get-user.decorator";
 import { OnlyAdmin } from "src/auth/decorators/only-admin.decorator";
 import { GetAllPatientsDto } from "./dto/get-all-patients.dto";
 import { QueryNameLastNameDto } from "src/common/dto/search-patients.dto";
+import { envs } from "src/config/envs";
 
 @ApiTags("Patients")
 @Controller("patients")
@@ -57,7 +59,9 @@ export class PatientsController {
   }
 
   // Public on purpose: the unauthenticated patient appointment page (/appointments/patient) looks up patients by DNI.
+  // Strict per-IP limit (default 20/min): without it the endpoint is enumerable to scrape patients by sequential DNI.
   @Get("dni/:dni")
+  @Throttle({ default: { limit: envs.throttleDniLimit, ttl: envs.throttleTtl } })
   findByDni(@Param("dni") dni: string) {
     return this.patientsService.findByDni(dni);
   }

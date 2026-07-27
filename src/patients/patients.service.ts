@@ -187,28 +187,26 @@ export class PatientsService {
   }
 
   async findByDni(dni: string) {
-    try {
-      const findByDni = await this.prisma.patients.findUnique({
-        where: {
-          dni: dni,
-        },
-        select: {
-          id: true,
-          name: true,
-          last_name: true,
-          dni: true,
-          date_born: true,
-        },
-      });
+    // Sin try/catch global: el 404 debe llegar como 404 (antes el catch-all lo convertía en 400
+    // y además podía filtrar mensajes internos de error al cliente público).
+    const findByDni = await this.prisma.patients.findUnique({
+      where: {
+        dni: dni,
+      },
+      select: {
+        id: true,
+        name: true,
+        last_name: true,
+        dni: true,
+        date_born: true,
+      },
+    });
 
-      if (!findByDni) {
-        throw new NotFoundException(`Patient with DNI ${dni} not found`);
-      }
-
-      return findByDni;
-    } catch (error) {
-      throw new BadRequestException(error.message);
+    if (!findByDni) {
+      throw new NotFoundException(`Patient with DNI ${dni} not found`);
     }
+
+    return findByDni;
   }
 
   async update(id: number, updatePatientDto: UpdatePatientDto) {
