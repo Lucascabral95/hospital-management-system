@@ -71,7 +71,7 @@
     "@types/passport-jwt": "^4.0.1",
     "@types/supertest": "^6.0.2",
     "@typescript-eslint/eslint-plugin": "^8.32.1",
-    "@typescript-eslint/parser": "^8.32.1",
+    "@typescript-eslint/parser": "^8.65.0",
     "dotenv-cli": "^11.0.0",
     "eslint": "^9.27.0",
     "eslint-config-prettier": "^10.0.1",
