@@ -37,6 +37,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Falla el pipeline si hay vulnerabilidades high/critical en las dependencias.
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
       - name: Generate Prisma client
         run: npx prisma generate
 
